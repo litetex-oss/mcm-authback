@@ -17,7 +17,7 @@ import net.litetex.authback.common.config.AuthBackCommonConfig;
 import net.litetex.authback.common.gameprofile.GameProfileCacheManager;
 import net.litetex.authback.common.players.AuthbackCachedUserNameToIdResolver;
 import net.litetex.authback.shared.AuthBack;
-import net.litetex.authback.shared.external.com.google.common.base.Suppliers;
+import net.litetex.lang.LazyConstantSuppliers;
 import net.minecraft.server.players.CachedUserNameToIdResolver;
 import net.minecraft.server.players.UserNameToIdResolver;
 
@@ -65,7 +65,7 @@ public class AuthBackCommon extends AuthBack
 			// When a player changes their username the name will be unavailable for 37 days
 			Duration.ofDays(this.lowLevelConfig.getInteger("game-profiles.delete-after-days").orElse(36)),
 			this.lowLevelConfig.getInteger("game-profiles.max-cache-size").orElse(250)));
-		this.gameProfileCacheManagerSupplier = Suppliers.memoize(this.cfGameProfileCacheManager::join);
+		this.gameProfileCacheManagerSupplier = LazyConstantSuppliers.of(this.cfGameProfileCacheManager::join);
 		
 		this.globalPublicKeysFetchingEnabled =
 			this.lowLevelConfig.getBoolean("global-public-keys.fetching.enabled");

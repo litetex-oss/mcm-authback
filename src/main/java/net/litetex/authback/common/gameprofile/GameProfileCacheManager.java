@@ -28,11 +28,11 @@ import org.slf4j.LoggerFactory;
 
 import com.mojang.authlib.GameProfile;
 
-import net.litetex.authback.shared.external.com.google.common.base.Suppliers;
 import net.litetex.authback.shared.external.org.springframework.util.ConcurrentReferenceHashMap;
 import net.litetex.authback.shared.io.Persister;
 import net.litetex.authback.shared.json.JSONSerializer;
 import net.litetex.authback.shared.sync.SynchronizedContainer;
+import net.litetex.lang.LazyConstantSuppliers;
 
 
 public class GameProfileCacheManager
@@ -253,7 +253,7 @@ public class GameProfileCacheManager
 						e -> stringToUUIDFunc.apply(e.getKey()),
 						e -> new ProfileContainer(
 							e.getValue().serializedGameProfile(),
-							Suppliers.memoize(() -> JSONSerializer.FAST_OBJECT_MAPPER.readValue(
+							LazyConstantSuppliers.of(() -> JSONSerializer.FAST_OBJECT_MAPPER.readValue(
 								e.getValue().serializedGameProfile(),
 								GameProfile.class)),
 							e.getValue().createdAt()

@@ -16,9 +16,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.authlib.exceptions.MinecraftClientException;
 import com.mojang.authlib.minecraft.client.MinecraftClient;
 
-import net.litetex.authback.shared.external.com.google.common.base.Suppliers;
 import net.litetex.authback.shared.io.Persister;
 import net.litetex.authback.shared.json.JSONSerializer;
+import net.litetex.lang.LazyConstantSuppliers;
 
 
 // For type safety/confusion reasons this class should be extended into subclasses
@@ -69,7 +69,7 @@ public abstract class SingleHTTPRequestCache
 				&& persistentContainer.response() != null)
 			.map(persistentContainer -> new CachedResponse<>(
 				persistentContainer.createdAt(),
-				Suppliers.memoize(() ->
+				LazyConstantSuppliers.of(() ->
 				{
 					final long startMs2 = System.currentTimeMillis();
 					try
