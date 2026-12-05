@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19.4'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
     id 'maven-publish'
     id 'signing'
     id 'checkstyle'
@@ -8,9 +8,9 @@ plugins {
 }
 
 ext {
-    checkstyleVersion = '14.4.0'
+    checkstyleVersion = '14.5.0'
 
-    pmdVersion = '7.29.0'
+    pmdVersion = '7.30.0'
 }
 
 version = project.mod_version
@@ -80,6 +80,9 @@ dependencies {
     // however the class is never used
     implementation fabricApi.module("fabric-lifecycle-events-v1", project.fabric_api_version)
 
+    // "Drop-in" support for Lazy Constants (that should become available with Java 29)
+    include(implementation("net.litetex:lazy-constants-compat:1.0.0"))
+
     compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
     // Temporary added to fix compilation because modmenu ships an outdated version that fails compilation
     compileOnly fabricApi.module("fabric-resource-loader-v1", project.fabric_api_version)
@@ -87,7 +90,7 @@ dependencies {
     // Only needed during development
     localRuntime "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     localRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"
-    localRuntime "net.litetex.mcm:dev-auth-neo:1.2.0"
+    localRuntime "net.litetex.mcm:dev-auth-neo:1.2.1"
 //    localRuntime "maven.modrinth:no-chat-reports:Fabric-26.1-v2.19.0"
 }
 

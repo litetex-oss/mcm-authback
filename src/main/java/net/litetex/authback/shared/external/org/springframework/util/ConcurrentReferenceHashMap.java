@@ -902,7 +902,7 @@ public class ConcurrentReferenceHashMap<K, V> extends AbstractMap<K, V> implemen
 			}
 		}
 		
-		@SuppressWarnings({"PMD.CognitiveComplexity", "PMD.NPathComplexity", "checkstyle:FinalParameters"})
+		@SuppressWarnings({"PMD.CognitiveComplexity", "checkstyle:FinalParameters"})
 		private void restructure(final boolean allowResize, @Nullable Reference<K, V> ref)
 		{
 			this.lock();

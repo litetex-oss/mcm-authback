@@ -22,8 +22,8 @@ import net.litetex.authback.server.fallbackauth.FallbackUserAuthenticationAdapte
 import net.litetex.authback.server.keys.ServerProfilePublicKeysManager;
 import net.litetex.authback.server.network.AuthBackServerNetworking;
 import net.litetex.authback.shared.AuthBack;
-import net.litetex.authback.shared.external.com.google.common.base.Suppliers;
 import net.litetex.authback.shared.external.org.springframework.util.ConcurrentReferenceHashMap;
+import net.litetex.lang.LazyConstantSuppliers;
 import net.minecraft.network.Connection;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 
@@ -65,11 +65,11 @@ public class AuthBackServer extends AuthBack
 		final CompletableFuture<ServerProfilePublicKeysManager> cfServerProfilePublicKeysManager =
 			CompletableFuture.supplyAsync(() -> new ServerProfilePublicKeysManager(
 				this.authbackDir.resolve("profiles-public-keys.json"),
-				this.lowLevelConfig.getInteger("keys.max-keys-per-player", 3),
+				this.lowLevelConfig.getInteger("keys.max-keys-per-player").orElse(3),
 				// When a player changes their username the name will be unavailable for 37 days
-				Duration.ofDays(this.lowLevelConfig.getInteger("keys.delete-after-unused-days", 36))
+				Duration.ofDays(this.lowLevelConfig.getInteger("keys.delete-after-unused-days").orElse(36))
 			));
-		this.serverProfilePublicKeysManagerSupplier = Suppliers.memoize(cfServerProfilePublicKeysManager::join);
+		this.serverProfilePublicKeysManagerSupplier = LazyConstantSuppliers.of(cfServerProfilePublicKeysManager::join);
 		this.gameProfileCacheManagerSupplier = AuthBackCommon.instance().gameProfileCacheManagerSupplier();
 		this.fallbackUserAuthenticationAdapter = new FallbackUserAuthenticationAdapter(
 			this.serverProfilePublicKeysManagerSupplier,

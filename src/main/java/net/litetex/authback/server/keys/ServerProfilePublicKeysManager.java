@@ -28,11 +28,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import net.litetex.authback.shared.crypto.Ed25519KeyDecoder;
-import net.litetex.authback.shared.external.com.google.common.base.Suppliers;
 import net.litetex.authback.shared.external.org.apache.commons.codec.DecoderException;
 import net.litetex.authback.shared.external.org.apache.commons.codec.binary.Hex;
 import net.litetex.authback.shared.io.Persister;
 import net.litetex.authback.shared.sync.SynchronizedContainer;
+import net.litetex.lang.LazyConstantSuppliers;
 
 
 public class ServerProfilePublicKeysManager
@@ -346,7 +346,7 @@ public class ServerProfilePublicKeysManager
 								e3 -> Arrays.hashCode(e3.getKey()),
 								e3 -> new KeyInfo(
 									e3.getKey(),
-									Suppliers.memoize(() -> new Ed25519KeyDecoder().decodePublic(e3.getKey())),
+									LazyConstantSuppliers.of(() -> new Ed25519KeyDecoder().decodePublic(e3.getKey())),
 									e3.getValue().lastUsedAt()
 								)))))
 					);
