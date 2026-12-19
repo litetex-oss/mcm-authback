@@ -239,7 +239,7 @@ public class ConfigScreen extends OptionsSubScreen
 					config.disableLANServerDetection(),
 					"Disable LAN server detection",
 					"""
-						Disables searching for LAN servers when opening the MultiPlayer/Server selection screen"""
+						Disables searching for LAN servers when opening the Multiplayer/Server selection screen"""
 				),
 				new BooleanConfigData(
 					config.immediatelyShowScreens(),
