@@ -1,3 +1,8 @@
+# 2.0.0
+* [Server]
+  * Changed default value of `keys.max-keys-per-player` to `5`
+    > _As clients now rotate keys the server needs a bit more space to store them_
+
 # 1.10.0
 * Updated to 26.4
 * Added control over the fetching of global public keys
