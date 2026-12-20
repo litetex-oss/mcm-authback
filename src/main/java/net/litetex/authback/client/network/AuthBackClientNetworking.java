@@ -32,11 +32,12 @@ public class AuthBackClientNetworking
 		final Supplier<ClientKeysManager> clientKeysManagerSupplier)
 	{
 		this.clientKeysManagerSupplier = clientKeysManagerSupplier;
-		this.setupProtoLogin();
+		this.setupProtoLoginV2();
+		this.setupProtoLoginV1();
 		this.setupProtoConfiguration();
 	}
 	
-	private void setupProtoLogin()
+	private void setupProtoLoginV2()
 	{
 		ClientLoginNetworking.registerGlobalReceiver(
 			ChannelNames.FALLBACK_AUTH_V2,
@@ -67,6 +68,29 @@ public class AuthBackClientNetworking
 							responseBuf.writeBoolean(keyPair == clientKeysManager.primaryKeyPair());
 						},
 						() -> responseBuf.writeBoolean(false));
+				
+				return CompletableFuture.completedFuture(responseBuf);
+			}
+		);
+	}
+	
+	private void setupProtoLoginV1()
+	{
+		ClientLoginNetworking.registerGlobalReceiver(
+			ChannelNames.FALLBACK_AUTH_V1,
+			(_, _, buf, _) -> {
+				
+				LOG.info("Fallback auth v1 request from server");
+				
+				final byte[] challenge = buf.readByteArray();
+				
+				final KeyPair keyPair = this.clientKeysManagerSupplier.get().primaryKeyPair();
+				
+				final FriendlyByteBuf responseBuf = new FriendlyByteBuf(Unpooled.buffer());
+				responseBuf.writeByteArray(Ed25519Signature.createSignature(
+					challenge,
+					keyPair.getPrivate()));
+				responseBuf.writeByteArray(keyPair.getPublic().getEncoded());
 				
 				return CompletableFuture.completedFuture(responseBuf);
 			}
