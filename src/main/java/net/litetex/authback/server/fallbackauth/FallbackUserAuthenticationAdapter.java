@@ -4,6 +4,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.security.PublicKey;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -59,7 +60,7 @@ public class FallbackUserAuthenticationAdapter
 		final ServerLoginPacketListenerImpl loginPacketListener,
 		final Runnable defaultAction,
 		final Consumer<String> customDisconnectAction,
-		final Consumer<GameProfile> successAction)
+		final SuccessAction successAction)
 	{
 		try
 		{
@@ -76,7 +77,7 @@ public class FallbackUserAuthenticationAdapter
 		final ServerLoginPacketListenerImpl loginPacketListener,
 		final Runnable defaultAction,
 		final Consumer<String> customDisconnectAction,
-		final Consumer<GameProfile> successAction)
+		final SuccessAction successAction)
 	{
 		if(this.rateLimitExceeded(loginPacketListener, defaultAction, customDisconnectAction))
 		{
@@ -99,25 +100,41 @@ public class FallbackUserAuthenticationAdapter
 			defaultAction.run();
 			return;
 		}
-		if(!this.serverProfilePublicKeysManager().hasAnyKeyQuickCheck(gameProfile.id()))
+		final List<byte[]> knownUserPublicKeysEncoded =
+			this.serverProfilePublicKeysManager().findAllPublicKeysEncoded(gameProfile.id());
+		if(knownUserPublicKeysEncoded.isEmpty())
 		{
 			LOG.info("No public key for {}", gameProfile.id());
 			defaultAction.run();
 			return;
 		}
 		
+		this.sendFallbackAuthV2(
+			loginPacketListener,
+			defaultAction,
+			customDisconnectAction,
+			successAction,
+			gameProfile,
+			knownUserPublicKeysEncoded);
+	}
+	
+	private void sendFallbackAuthV2(
+		final ServerLoginPacketListenerImpl loginPacketListener,
+		final Runnable defaultAction,
+		final Consumer<String> customDisconnectAction,
+		final SuccessAction successAction,
+		final GameProfile gameProfile,
+		final List<byte[]> knownUserPublicKeysEncoded)
+	{
 		final byte[] challenge = SecureRandomByteArrayCreator.create(4);
-		
-		final FriendlyByteBuf requestBuf = new FriendlyByteBuf(Unpooled.buffer());
-		requestBuf.writeByteArray(challenge);
 		
 		ServerLoginNetworking.registerReceiver(
 			loginPacketListener,
-			ChannelNames.FALLBACK_AUTH,
+			ChannelNames.FALLBACK_AUTH_V2,
 			(_, _, understood, buf, _, _) -> {
 				if(!understood)
 				{
-					LOG.info("Client[id={}] did not understand fallback auth - disconnecting", gameProfile.id());
+					LOG.info("Client[id={}] did not understand fallback auth v2 - disconnecting", gameProfile.id());
 					defaultAction.run();
 					return;
 				}
@@ -133,8 +150,13 @@ public class FallbackUserAuthenticationAdapter
 				}
 			});
 		
+		final FriendlyByteBuf requestBuf = new FriendlyByteBuf(Unpooled.buffer());
+		requestBuf.writeByteArray(challenge);
+		requestBuf.writeInt(knownUserPublicKeysEncoded.size());
+		knownUserPublicKeysEncoded.forEach(requestBuf::writeByteArray);
+		
 		ServerNetworkingImpl.getAddon(loginPacketListener)
-			.sendPacket(ChannelNames.FALLBACK_AUTH, requestBuf);
+			.sendPacket(ChannelNames.FALLBACK_AUTH_V2, requestBuf);
 	}
 	
 	private GameProfile getGameProfileFor(
@@ -195,13 +217,21 @@ public class FallbackUserAuthenticationAdapter
 	
 	private void handleFallbackAuthC2S(
 		final Consumer<String> customDisconnectAction,
-		final Consumer<GameProfile> successAction,
+		final SuccessAction successAction,
 		final FriendlyByteBuf buf,
 		final GameProfile gameProfile,
 		final byte[] challenge)
 	{
+		if(!buf.readBoolean())
+		{
+			customDisconnectAction.accept("Client knows no public key of server");
+			return;
+		}
+		
 		final byte[] signature = buf.readByteArray();
 		final byte[] publicKeyEncoded = buf.readByteArray();
+		
+		final boolean isPrimaryKey = buf.readBoolean();
 		
 		final PublicKey publicKey =
 			this.serverProfilePublicKeysManager().find(gameProfile.id(), publicKeyEncoded);
@@ -216,6 +246,12 @@ public class FallbackUserAuthenticationAdapter
 			customDisconnectAction.accept("Received invalid signature");
 			return;
 		}
-		successAction.accept(gameProfile);
+		successAction.onSuccess(gameProfile, isPrimaryKey);
+	}
+	
+	@FunctionalInterface
+	public interface SuccessAction
+	{
+		void onSuccess(GameProfile gameProfile, boolean clientUsedPrimaryKey);
 	}
 }

@@ -1,7 +1,10 @@
 package net.litetex.authback.client.network;
 
 import java.security.KeyPair;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,11 +26,12 @@ public class AuthBackClientNetworking
 {
 	private static final Logger LOG = LoggerFactory.getLogger(AuthBackClientNetworking.class);
 	
-	private final ClientKeysManager clientKeysManager;
+	private final Supplier<ClientKeysManager> clientKeysManagerSupplier;
 	
-	public AuthBackClientNetworking(final ClientKeysManager clientKeysManager)
+	public AuthBackClientNetworking(
+		final Supplier<ClientKeysManager> clientKeysManagerSupplier)
 	{
-		this.clientKeysManager = clientKeysManager;
+		this.clientKeysManagerSupplier = clientKeysManagerSupplier;
 		this.setupProtoLogin();
 		this.setupProtoConfiguration();
 	}
@@ -35,20 +39,34 @@ public class AuthBackClientNetworking
 	private void setupProtoLogin()
 	{
 		ClientLoginNetworking.registerGlobalReceiver(
-			ChannelNames.FALLBACK_AUTH,
+			ChannelNames.FALLBACK_AUTH_V2,
 			(_, _, buf, _) -> {
 				
-				LOG.info("Fallback auth request from server");
+				LOG.info("Fallback auth v2 request from server");
+				
+				final ClientKeysManager clientKeysManager = this.clientKeysManagerSupplier.get();
 				
 				final byte[] challenge = buf.readByteArray();
 				
-				final KeyPair keyPair = this.clientKeysManager.currentKeyPair();
-				
 				final FriendlyByteBuf responseBuf = new FriendlyByteBuf(Unpooled.buffer());
-				responseBuf.writeByteArray(Ed25519Signature.createSignature(
-					challenge,
-					keyPair.getPrivate()));
-				responseBuf.writeByteArray(keyPair.getPublic().getEncoded());
+				
+				IntStream.range(0, buf.readInt())
+					.mapToObj(_ -> buf.readByteArray())
+					.toList() // Fully drain
+					.stream()
+					.map(clientKeysManager::findKeyPairByPublicKey)
+					.filter(Objects::nonNull)
+					.findFirst()
+					.ifPresentOrElse(
+						keyPair -> {
+							responseBuf.writeBoolean(true); // Found key
+							responseBuf.writeByteArray(Ed25519Signature.createSignature(
+								challenge,
+								keyPair.getPrivate()));
+							responseBuf.writeByteArray(keyPair.getPublic().getEncoded());
+							responseBuf.writeBoolean(keyPair == clientKeysManager.primaryKeyPair());
+						},
+						() -> responseBuf.writeBoolean(false));
 				
 				return CompletableFuture.completedFuture(responseBuf);
 			}
@@ -69,7 +87,7 @@ public class AuthBackClientNetworking
 				}
 				
 				LOG.info("Synchronizing with server");
-				final KeyPair keyPair = this.clientKeysManager.currentKeyPair();
+				final KeyPair keyPair = this.clientKeysManagerSupplier.get().primaryKeyPair();
 				context.packetListener().send(new ServerboundCustomPayloadPacket(new SyncPayloadC2S(
 					Ed25519Signature.createSignature(
 						payload.challenge(),

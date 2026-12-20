@@ -107,8 +107,11 @@ public class AuthBackServer extends AuthBack
 			loginPacketListener,
 			defaultAction,
 			customDisconnectAction,
-			profile -> {
-				this.connectionsToSkipUpToDateCheck.add(loginPacketListener.connection);
+			(profile, clientUsedPrimaryKey) -> {
+				if(clientUsedPrimaryKey)
+				{
+					this.connectionsToSkipUpToDateCheck.add(loginPacketListener.connection);
+				}
 				successAction.accept(profile);
 			});
 	}

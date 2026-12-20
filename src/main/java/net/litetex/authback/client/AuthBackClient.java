@@ -1,6 +1,8 @@
 package net.litetex.authback.client;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +12,7 @@ import net.litetex.authback.client.config.compat.AuthBackClientConfigCompat;
 import net.litetex.authback.client.keys.ClientKeysManager;
 import net.litetex.authback.client.network.AuthBackClientNetworking;
 import net.litetex.authback.shared.AuthBack;
-import net.litetex.authback.shared.external.org.apache.commons.codec.binary.Hex;
+import net.litetex.lang.LazyConstantSuppliers;
 
 
 public class AuthBackClient extends AuthBack
@@ -29,15 +31,18 @@ public class AuthBackClient extends AuthBack
 		instance = authBackClient;
 	}
 	
-	private final ClientKeysManager clientKeysManager;
+	private final Supplier<ClientKeysManager> clientKeysManagerSupplier;
 	private final AuthBackClientConfig config;
 	
 	public AuthBackClient(final List<AuthBackClientConfigCompat> configCompats)
 	{
 		super("client");
-		this.clientKeysManager = new ClientKeysManager(this.authbackDir);
 		
 		this.config = new AuthBackClientConfig(this.lowLevelConfig, configCompats);
+		
+		final CompletableFuture<ClientKeysManager> cfClientsKeyManager =
+			CompletableFuture.supplyAsync(() -> new ClientKeysManager(this.config, this.authbackDir));
+		this.clientKeysManagerSupplier = LazyConstantSuppliers.of(cfClientsKeyManager::join);
 		
 		LOG.debug(
 			"Created, configCompats={}",
@@ -49,7 +54,7 @@ public class AuthBackClient extends AuthBack
 	public void initialize()
 	{
 		// Create and setup
-		new AuthBackClientNetworking(this.clientKeysManager);
+		new AuthBackClientNetworking(this.clientKeysManagerSupplier);
 		
 		LOG.debug("Initialized");
 	}
@@ -61,11 +66,11 @@ public class AuthBackClient extends AuthBack
 	
 	public String currentPublicKeyHex()
 	{
-		return Hex.encodeHexString(this.clientKeysManager.currentKeyPair().getPublic().getEncoded());
+		return this.clientKeysManagerSupplier.get().primaryPublicKeyHex();
 	}
 	
 	public void regenerateKeys()
 	{
-		this.clientKeysManager.regenerate();
+		this.clientKeysManagerSupplier.get().regenerate();
 	}
 }

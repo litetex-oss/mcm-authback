@@ -98,10 +98,19 @@ public class ServerProfilePublicKeysManager
 		this.saveAsync();
 	}
 	
-	// Quick check if there are any keys without validating if a key is valid
-	public boolean hasAnyKeyQuickCheck(final UUID profileUUID)
+	public List<byte[]> findAllPublicKeysEncoded(final UUID profileUUID)
 	{
-		return this.getUUIDKeyInfosSC(profileUUID) != null;
+		final SynchronizedContainer<LinkedHashMap<Integer, KeyInfo>> uuidKeyInfosSC =
+			this.getUUIDKeyInfosSC(profileUUID);
+		if(uuidKeyInfosSC == null)
+		{
+			return List.of();
+		}
+		
+		return uuidKeyInfosSC.supplyWithLock(keys -> new ArrayList<>(keys.values()))
+			.stream()
+			.map(KeyInfo::publicKeyEncoded)
+			.toList();
 	}
 	
 	private SynchronizedContainer<LinkedHashMap<Integer, KeyInfo>> getUUIDKeyInfosSC(final UUID profileUUID)
