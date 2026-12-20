@@ -45,6 +45,19 @@ public class ConfigValueContainer<T>
 			Configuration::setBoolean);
 	}
 	
+	public static ConfigValueContainer<Integer> integer(
+		final Configuration config,
+		final String path,
+		final int defaultValue)
+	{
+		return new ConfigValueContainer<>(
+			config,
+			path,
+			defaultValue,
+			Configuration::getInteger,
+			Configuration::setInteger);
+	}
+	
 	public T value()
 	{
 		return this.value;

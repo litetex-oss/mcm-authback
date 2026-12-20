@@ -15,6 +15,7 @@ import net.litetex.authback.server.keys.ServerProfilePublicKeysManager;
 import net.litetex.authback.shared.crypto.Ed25519KeyDecoder;
 import net.litetex.authback.shared.crypto.Ed25519Signature;
 import net.litetex.authback.shared.crypto.SecureRandomByteArrayCreator;
+import net.litetex.authback.shared.external.org.apache.commons.codec.binary.Hex;
 import net.litetex.authback.shared.network.configuration.ConfigurationRegistrySetup;
 import net.litetex.authback.shared.network.configuration.SyncPayloadC2S;
 import net.litetex.authback.shared.network.configuration.SyncPayloadS2C;
@@ -64,6 +65,8 @@ public class AuthBackServerNetworking
 				return;
 			}
 			
+			LOG.debug("Executing up-to-date check for {}", profile.id());
+			
 			final byte[] challenge = SecureRandomByteArrayCreator.create(4);
 			
 			this.registerUpToDateCheckPacketReceiver(handler, challenge, profile);
@@ -81,6 +84,8 @@ public class AuthBackServerNetworking
 			originalHandler,
 			SyncPayloadC2S.ID,
 			(payload, _) -> {
+				LOG.debug("Received up-to-date check response for {}", profile.id());
+				
 				final PublicKey publicKey = new Ed25519KeyDecoder().decodePublic(payload.publicKey());
 				
 				if(!Ed25519Signature.isValidSignature(challenge, payload.signature(), publicKey))
@@ -90,6 +95,13 @@ public class AuthBackServerNetworking
 				}
 				
 				this.serverProfilePublicKeysManager().add(profile.id(), payload.publicKey(), publicKey);
+				if(LOG.isDebugEnabled())
+				{
+					LOG.debug(
+						"Up-to-date check for {} added/refreshed publicKey={}",
+						profile.id(),
+						Hex.encodeHexString(payload.publicKey()));
+				}
 			}
 		);
 	}
