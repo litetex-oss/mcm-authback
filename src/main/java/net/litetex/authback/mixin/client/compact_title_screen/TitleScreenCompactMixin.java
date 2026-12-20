@@ -13,8 +13,6 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 
 import net.litetex.authback.client.AuthBackClient;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.FriendsButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -212,13 +210,5 @@ public abstract class TitleScreenCompactMixin extends Screen
 	public TitleScreenCompactMixin(final Component title)
 	{
 		super(title);
-	}
-	
-	public TitleScreenCompactMixin(
-		final Minecraft minecraft,
-		final Font font,
-		final Component title)
-	{
-		super(minecraft, font, title);
 	}
 }

@@ -1,3 +1,7 @@
+# 2.0.1
+* [Client]
+  * Fix `has multiple constructors` warning
+
 # 2.0.0
 * Login Protocol
   * Now uses v2 which adds support for multiple keys
