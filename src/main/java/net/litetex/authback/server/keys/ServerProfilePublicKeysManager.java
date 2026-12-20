@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
@@ -98,19 +99,10 @@ public class ServerProfilePublicKeysManager
 		this.saveAsync();
 	}
 	
-	public List<byte[]> findAllPublicKeysEncoded(final UUID profileUUID)
+	// Quick check if there are any keys without validating if a key is valid
+	public boolean hasAnyKeyQuickCheck(final UUID profileUUID)
 	{
-		final SynchronizedContainer<LinkedHashMap<Integer, KeyInfo>> uuidKeyInfosSC =
-			this.getUUIDKeyInfosSC(profileUUID);
-		if(uuidKeyInfosSC == null)
-		{
-			return List.of();
-		}
-		
-		return uuidKeyInfosSC.supplyWithLock(keys -> new ArrayList<>(keys.values()))
-			.stream()
-			.map(KeyInfo::publicKeyEncoded)
-			.toList();
+		return this.getUUIDKeyInfosSC(profileUUID) != null;
 	}
 	
 	private SynchronizedContainer<LinkedHashMap<Integer, KeyInfo>> getUUIDKeyInfosSC(final UUID profileUUID)
@@ -118,12 +110,12 @@ public class ServerProfilePublicKeysManager
 		return this.profileUUIDKeysSC.supplyWithLock(profileUUIDKeys -> profileUUIDKeys.get(profileUUID));
 	}
 	
-	public PublicKey find(final UUID profileUUID, final byte[] encodedPublicKey)
+	public Optional<PublicKey> find(final UUID profileUUID, final byte[] encodedPublicKey)
 	{
 		final var uuidKeyInfosSC = this.getUUIDKeyInfosSC(profileUUID);
 		if(uuidKeyInfosSC == null)
 		{
-			return null;
+			return Optional.empty();
 		}
 		
 		this.cleanUpIfRequired();
@@ -133,12 +125,12 @@ public class ServerProfilePublicKeysManager
 			hashKeyInfos -> hashKeyInfos.get(hashedPublicKey));
 		if(keyInfo == null)
 		{
-			return null;
+			return Optional.empty();
 		}
 		
 		try
 		{
-			return keyInfo.publicKeySupplier().get();
+			return Optional.ofNullable(keyInfo.publicKeySupplier().get());
 		}
 		catch(final Exception ex)
 		{
@@ -151,7 +143,7 @@ public class ServerProfilePublicKeysManager
 				this.removeProfileUUIDKeyWithLock(profileUUID);
 			}
 			
-			return null;
+			return Optional.empty();
 		}
 	}
 	

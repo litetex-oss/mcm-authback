@@ -10,18 +10,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.concurrent.CompletableFuture;
 
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import net.litetex.authback.client.config.AuthBackClientConfig;
 import net.litetex.authback.shared.crypto.Ed25519KeyDecoder;
 import net.litetex.authback.shared.crypto.Ed25519Signature;
 import net.litetex.authback.shared.crypto.SecureRandomByteArrayCreator;
@@ -35,14 +35,19 @@ public class ClientKeysManager
 {
 	private static final Logger LOG = LoggerFactory.getLogger(ClientKeysManager.class);
 	
-	private final AuthBackClientConfig config;
+	private final Duration rotateAfter;
+	private final Duration expireAfter;
 	
 	private final Path stateFile;
 	private final PlayerKeyPairInfos playerKeyPairInfos = new PlayerKeyPairInfos();
 	
-	public ClientKeysManager(final AuthBackClientConfig config, final Path authbackDir)
+	public ClientKeysManager(
+		final Path authbackDir,
+		final int rotateAfterDays,
+		final int expireAfterRotateDays)
 	{
-		this.config = config;
+		this.rotateAfter = Duration.ofDays(rotateAfterDays);
+		this.expireAfter = this.rotateAfter.plus(Duration.ofDays(expireAfterRotateDays));
 		
 		this.stateFile = authbackDir
 			.resolve("key-states-v2")
@@ -85,6 +90,7 @@ public class ClientKeysManager
 							Arrays.hashCode(publicKeyBytes),
 							new KeyPairInfo(
 								keyPair,
+								publicKeyBytes,
 								p.publicKey(),
 								p.privateKey(),
 								p.createdAt()
@@ -162,7 +168,7 @@ public class ClientKeysManager
 		if(!keyPairInfos.isEmpty())
 		{
 			// Delete all expired keys
-			final Instant expireCreatedAt = now.minus(Duration.ofDays(this.config.keyExpireAfterDays().value()));
+			final Instant expireCreatedAt = now.minus(this.expireAfter);
 			for(final KeyPairInfo kpi : new ArrayList<>(keyPairInfos.values()))
 			{
 				if(!kpi.createdAt().isBefore(expireCreatedAt))
@@ -181,7 +187,7 @@ public class ClientKeysManager
 		if(keyPairInfos.isEmpty()
 			// or the primary key must be rotated...
 			|| keyPairInfos.lastEntry().getValue().createdAt().isBefore(
-			now.minus(Duration.ofDays(this.config.keyRotateAfterDays().value()))))
+			now.minus(this.rotateAfter)))
 		{
 			// generated a new one
 			this.generateAndAddNewKeyPair(keyPairInfos);
@@ -194,6 +200,7 @@ public class ClientKeysManager
 		final byte[] publicKeyEncoded = keyPair.getPublic().getEncoded();
 		final KeyPairInfo keyPairInfo = new KeyPairInfo(
 			keyPair,
+			publicKeyEncoded,
 			Hex.encodeHexString(publicKeyEncoded),
 			Hex.encodeHexString(keyPair.getPrivate().getEncoded()),
 			Instant.now());
@@ -217,12 +224,21 @@ public class ClientKeysManager
 		Persister.trySave(LOG, this.stateFile, () -> new PersistentState(toSave));
 	}
 	
-	@Nullable
-	public KeyPair findKeyPairByPublicKey(final byte[] encodedPublicKey)
+	public List<byte[]> allAvailableEncodedPublicKeys()
+	{
+		final List<KeyPairInfo> keyPairInfos =
+			this.playerKeyPairInfos.supplyWithLock(m -> new ArrayList<>(m.values()));
+		Collections.reverse(keyPairInfos);
+		return keyPairInfos.stream()
+			.map(KeyPairInfo::publicKeyEncoded)
+			.toList();
+	}
+	
+	public Optional<KeyPair> findKeyPairByPublicKey(final byte[] encodedPublicKey)
 	{
 		final int hash = Arrays.hashCode(encodedPublicKey);
-		final KeyPairInfo keyPairInfo = this.playerKeyPairInfos.supplyWithLock(m -> m.get(hash));
-		return keyPairInfo != null ? keyPairInfo.keyPair() : null;
+		return Optional.ofNullable(this.playerKeyPairInfos.supplyWithLock(m -> m.get(hash)))
+			.map(KeyPairInfo::keyPair);
 	}
 	
 	public String primaryPublicKeyHex()
@@ -268,6 +284,7 @@ public class ClientKeysManager
 	
 	record KeyPairInfo(
 		KeyPair keyPair,
+		byte[] publicKeyEncoded,
 		String publicKeyHex,
 		String privateKeyHex,
 		Instant createdAt

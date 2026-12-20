@@ -11,6 +11,7 @@ import net.litetex.authback.client.config.AuthBackClientConfig;
 import net.litetex.authback.client.config.compat.AuthBackClientConfigCompat;
 import net.litetex.authback.client.keys.ClientKeysManager;
 import net.litetex.authback.client.network.AuthBackClientNetworking;
+import net.litetex.authback.common.AuthBackCommon;
 import net.litetex.authback.shared.AuthBack;
 import net.litetex.lang.LazyConstantSuppliers;
 
@@ -41,7 +42,12 @@ public class AuthBackClient extends AuthBack
 		this.config = new AuthBackClientConfig(this.lowLevelConfig, configCompats);
 		
 		final CompletableFuture<ClientKeysManager> cfClientsKeyManager =
-			CompletableFuture.supplyAsync(() -> new ClientKeysManager(this.config, this.authbackDir));
+			CompletableFuture.supplyAsync(() -> new ClientKeysManager(
+				this.authbackDir,
+				this.lowLevelConfig.getInteger("keys.rotate-after-days")
+					.orElse(100),
+				this.lowLevelConfig.getInteger("keys.expire-after-rotate-days")
+					.orElse(AuthBackCommon.USERNAME_SAFE_DAYS + 1)));
 		this.clientKeysManagerSupplier = LazyConstantSuppliers.of(cfClientsKeyManager::join);
 		
 		LOG.debug(

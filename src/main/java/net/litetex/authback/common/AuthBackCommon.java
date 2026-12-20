@@ -26,6 +26,10 @@ public class AuthBackCommon extends AuthBack
 {
 	private static final Logger LOG = LoggerFactory.getLogger(AuthBackCommon.class);
 	
+	// When a player changes their username the name will be unavailable for 37 days
+	// after this time someone else can get that name
+	public static final int USERNAME_SAFE_DAYS = 36;
+	
 	private static AuthBackCommon instance;
 	
 	public static AuthBackCommon instance()
@@ -62,8 +66,8 @@ public class AuthBackCommon extends AuthBack
 		
 		this.cfGameProfileCacheManager = CompletableFuture.supplyAsync(() -> new GameProfileCacheManager(
 			this.authbackDir.resolve("game-profiles.json"),
-			// When a player changes their username the name will be unavailable for 37 days
-			Duration.ofDays(this.lowLevelConfig.getInteger("game-profiles.delete-after-days").orElse(36)),
+			Duration.ofDays(this.lowLevelConfig.getInteger("game-profiles.delete-after-days")
+				.orElse(USERNAME_SAFE_DAYS)),
 			this.lowLevelConfig.getInteger("game-profiles.max-cache-size").orElse(250)));
 		this.gameProfileCacheManagerSupplier = LazyConstantSuppliers.of(this.cfGameProfileCacheManager::join);
 		
@@ -127,8 +131,10 @@ public class AuthBackCommon extends AuthBack
 			this.gameProfileCacheManagerSupplier,
 			// When a player changes their username the name will be unavailable for 37 days
 			// The default of the original is 1 month
-			Duration.ofDays(this.lowLevelConfig.getInteger(configPrefix + "expire-after-days").orElse(36)),
-			Duration.ofDays(this.lowLevelConfig.getInteger(configPrefix + "refresh-before-expire-days").orElse(14)),
+			Duration.ofDays(this.lowLevelConfig.getInteger(configPrefix + "expire-after-days")
+				.orElse(USERNAME_SAFE_DAYS)),
+			Duration.ofDays(this.lowLevelConfig.getInteger(configPrefix + "refresh-before-expire-days")
+				.orElse(14)),
 			this.lowLevelConfig.getInteger(configPrefix + "max-cache-size").orElse(1000),
 			// true is the default
 			// servers might disable this via resolveOfflineUsers when online-mode=true (default)

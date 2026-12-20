@@ -1,10 +1,9 @@
 package net.litetex.authback.client.network;
 
 import java.security.KeyPair;
-import java.util.Objects;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,39 +31,53 @@ public class AuthBackClientNetworking
 		final Supplier<ClientKeysManager> clientKeysManagerSupplier)
 	{
 		this.clientKeysManagerSupplier = clientKeysManagerSupplier;
-		this.setupProtoLoginV2();
+		this.setupProtoLoginV2Discovery();
 		this.setupProtoLoginV1();
 		this.setupProtoConfiguration();
 	}
 	
-	private void setupProtoLoginV2()
+	private void setupProtoLoginV2Discovery()
 	{
 		ClientLoginNetworking.registerGlobalReceiver(
-			ChannelNames.FALLBACK_AUTH_V2,
-			(_, _, buf, _) -> {
+			ChannelNames.FALLBACK_AUTH_V2_DISCOVERY,
+			(_, _, _, _) -> {
+				LOG.info("Fallback auth v2 discovery request from server");
 				
-				LOG.info("Fallback auth v2 request from server");
+				final FriendlyByteBuf responseBuf = new FriendlyByteBuf(Unpooled.buffer());
+				
+				final List<byte[]> availableEncodedPublicKeys =
+					this.clientKeysManagerSupplier.get().allAvailableEncodedPublicKeys();
+				responseBuf.writeInt(availableEncodedPublicKeys.size());
+				availableEncodedPublicKeys.forEach(responseBuf::writeByteArray);
+				
+				this.setupProtoLoginV2Challenge();
+				
+				return CompletableFuture.completedFuture(responseBuf);
+			}
+		);
+	}
+	
+	private void setupProtoLoginV2Challenge()
+	{
+		ClientLoginNetworking.registerReceiver(
+			ChannelNames.FALLBACK_AUTH_V2_CHALLENGE,
+			(_, _, buf, _) -> {
+				LOG.info("Fallback auth v2 challenge request from server");
 				
 				final ClientKeysManager clientKeysManager = this.clientKeysManagerSupplier.get();
 				
 				final byte[] challenge = buf.readByteArray();
+				final byte[] publicEncodedKey = buf.readByteArray();
 				
 				final FriendlyByteBuf responseBuf = new FriendlyByteBuf(Unpooled.buffer());
 				
-				IntStream.range(0, buf.readInt())
-					.mapToObj(_ -> buf.readByteArray())
-					.toList() // Fully drain
-					.stream()
-					.map(clientKeysManager::findKeyPairByPublicKey)
-					.filter(Objects::nonNull)
-					.findFirst()
+				clientKeysManager.findKeyPairByPublicKey(publicEncodedKey)
 					.ifPresentOrElse(
 						keyPair -> {
 							responseBuf.writeBoolean(true); // Found key
 							responseBuf.writeByteArray(Ed25519Signature.createSignature(
 								challenge,
 								keyPair.getPrivate()));
-							responseBuf.writeByteArray(keyPair.getPublic().getEncoded());
 							responseBuf.writeBoolean(keyPair == clientKeysManager.primaryKeyPair());
 						},
 						() -> responseBuf.writeBoolean(false));

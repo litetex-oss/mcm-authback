@@ -4,9 +4,12 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.security.PublicKey;
-import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -23,6 +26,7 @@ import net.litetex.authback.shared.crypto.Ed25519Signature;
 import net.litetex.authback.shared.crypto.SecureRandomByteArrayCreator;
 import net.litetex.authback.shared.network.ChannelNames;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.util.StringUtil;
 
@@ -100,48 +104,102 @@ public class FallbackUserAuthenticationAdapter
 			defaultAction.run();
 			return;
 		}
-		final List<byte[]> knownUserPublicKeysEncoded =
-			this.serverProfilePublicKeysManager().findAllPublicKeysEncoded(gameProfile.id());
-		if(knownUserPublicKeysEncoded.isEmpty())
+		if(!this.serverProfilePublicKeysManager().hasAnyKeyQuickCheck(gameProfile.id()))
 		{
 			LOG.info("No public key for {}", gameProfile.id());
 			defaultAction.run();
 			return;
 		}
 		
-		this.sendFallbackAuthV2(
+		this.sendFallbackAuthV2Discovery(
 			loginPacketListener,
 			defaultAction,
 			customDisconnectAction,
 			successAction,
-			gameProfile,
-			knownUserPublicKeysEncoded);
+			gameProfile);
 	}
 	
-	private void sendFallbackAuthV2(
+	private void sendFallbackAuthV2Discovery(
 		final ServerLoginPacketListenerImpl loginPacketListener,
 		final Runnable defaultAction,
 		final Consumer<String> customDisconnectAction,
 		final SuccessAction successAction,
+		final GameProfile gameProfile)
+	{
+		ServerLoginNetworking.registerReceiver(
+			loginPacketListener,
+			ChannelNames.FALLBACK_AUTH_V2_DISCOVERY,
+			(_, _, understood, buf, _, _) -> {
+				LOG.debug("Fallback auth v2 discovery response from client[id={}]", gameProfile.id());
+				if(!understood)
+				{
+					LOG.info("Client[id={}] did not understand fallback auth v2 discovery", gameProfile.id());
+					defaultAction.run();
+					return;
+				}
+				
+				final int availableKeys = buf.readInt();
+				IntStream.range(0, availableKeys)
+					.mapToObj(_ -> buf.readByteArray())
+					.toList() // Fully drain
+					.stream()
+					.map(publicKeyEncoded -> this.serverProfilePublicKeysManager()
+						.find(gameProfile.id(), publicKeyEncoded)
+						.map(pk -> Map.entry(publicKeyEncoded, pk)))
+					.filter(Optional::isPresent)
+					.findFirst()
+					.flatMap(Function.identity())
+					.ifPresentOrElse(
+						e -> this.sendFallbackAuthV2Challenge(
+							loginPacketListener,
+							customDisconnectAction,
+							successAction,
+							gameProfile,
+							e.getKey(),
+							e.getValue()),
+						() -> customDisconnectAction.accept("No offered public key on server")
+					);
+			}
+		);
+		
+		sendPacket(
+			loginPacketListener,
+			ChannelNames.FALLBACK_AUTH_V2_DISCOVERY,
+			new FriendlyByteBuf(Unpooled.buffer()));
+	}
+	
+	private void sendFallbackAuthV2Challenge(
+		final ServerLoginPacketListenerImpl loginPacketListener,
+		final Consumer<String> customDisconnectAction,
+		final SuccessAction successAction,
 		final GameProfile gameProfile,
-		final List<byte[]> knownUserPublicKeysEncoded)
+		final byte[] publicKeyEncoded,
+		final PublicKey publicKey)
 	{
 		final byte[] challenge = SecureRandomByteArrayCreator.create(4);
 		
 		ServerLoginNetworking.registerReceiver(
 			loginPacketListener,
-			ChannelNames.FALLBACK_AUTH_V2,
+			ChannelNames.FALLBACK_AUTH_V2_CHALLENGE,
 			(_, _, understood, buf, _, _) -> {
+				LOG.debug("Fallback auth v2 challenge response from client[id={}]", gameProfile.id());
 				if(!understood)
 				{
-					LOG.info("Client[id={}] did not understand fallback auth v2 - disconnecting", gameProfile.id());
-					defaultAction.run();
+					LOG.info("Client[id={}] did not understand fallback auth v2 challenge", gameProfile.id());
+					customDisconnectAction.accept("Protocol not understood");
 					return;
 				}
 				
 				try
 				{
-					this.handleFallbackAuthC2S(customDisconnectAction, successAction, buf, gameProfile, challenge);
+					this.handleFallbackAuthC2S(
+						customDisconnectAction,
+						successAction,
+						buf,
+						gameProfile,
+						challenge,
+						publicKeyEncoded,
+						publicKey);
 				}
 				catch(final Exception ex)
 				{
@@ -152,11 +210,20 @@ public class FallbackUserAuthenticationAdapter
 		
 		final FriendlyByteBuf requestBuf = new FriendlyByteBuf(Unpooled.buffer());
 		requestBuf.writeByteArray(challenge);
-		requestBuf.writeInt(knownUserPublicKeysEncoded.size());
-		knownUserPublicKeysEncoded.forEach(requestBuf::writeByteArray);
-		
+		requestBuf.writeByteArray(publicKey.getEncoded());
+		sendPacket(
+			loginPacketListener,
+			ChannelNames.FALLBACK_AUTH_V2_CHALLENGE,
+			requestBuf);
+	}
+	
+	private static void sendPacket(
+		final ServerLoginPacketListenerImpl loginPacketListener,
+		final Identifier channel,
+		final FriendlyByteBuf requestBuf)
+	{
 		ServerNetworkingImpl.getAddon(loginPacketListener)
-			.sendPacket(ChannelNames.FALLBACK_AUTH_V2, requestBuf);
+			.sendPacket(channel, requestBuf);
 	}
 	
 	private GameProfile getGameProfileFor(
@@ -220,32 +287,26 @@ public class FallbackUserAuthenticationAdapter
 		final SuccessAction successAction,
 		final FriendlyByteBuf buf,
 		final GameProfile gameProfile,
-		final byte[] challenge)
+		final byte[] challenge,
+		final byte[] publicKeyEncoded,
+		final PublicKey publicKey)
 	{
 		if(!buf.readBoolean())
 		{
-			customDisconnectAction.accept("Client knows no public key of server");
+			customDisconnectAction.accept("Client does not known server sent public key");
 			return;
 		}
 		
 		final byte[] signature = buf.readByteArray();
-		final byte[] publicKeyEncoded = buf.readByteArray();
-		
-		final boolean isPrimaryKey = buf.readBoolean();
-		
-		final PublicKey publicKey =
-			this.serverProfilePublicKeysManager().find(gameProfile.id(), publicKeyEncoded);
-		if(publicKey == null)
-		{
-			customDisconnectAction.accept("Received invalid public key");
-			return;
-		}
-		
 		if(!Ed25519Signature.isValidSignature(challenge, signature, publicKey))
 		{
 			customDisconnectAction.accept("Received invalid signature");
 			return;
 		}
+		
+		final boolean isPrimaryKey = buf.readBoolean();
+		// Mark key as used
+		this.serverProfilePublicKeysManager().add(gameProfile.id(), publicKeyEncoded, publicKey);
 		successAction.onSuccess(gameProfile, isPrimaryKey);
 	}
 	

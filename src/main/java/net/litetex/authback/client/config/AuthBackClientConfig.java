@@ -8,10 +8,6 @@ import net.litetex.authback.shared.config.Configuration;
 
 
 public record AuthBackClientConfig(
-	// Rotate keys after this amount of days
-	ConfigValueContainer<Integer> keyRotateAfterDays,
-	// Delete keys after this amount of days
-	ConfigValueContainer<Integer> keyExpireAfterDays,
 	// Replaces the server blocklist check with a dummy that will do no initial fetching
 	ConfigValueContainer<Boolean> blockAddressCheck,
 	// Block fetching of profile/chat-signing keys
@@ -39,12 +35,9 @@ public record AuthBackClientConfig(
 	ConfigValueContainer<Boolean> immediatelyShowScreens
 )
 {
-	@SuppressWarnings("checkstyle:MagicNumber")
 	public AuthBackClientConfig(final Configuration config, final List<AuthBackClientConfigCompat> compats)
 	{
 		this(
-			ConfigValueContainer.integer(config, "key-rotate-after-days", 100),
-			ConfigValueContainer.integer(config, "key-expire-after-days", 130),
 			ConfigValueContainer.bool(config, "block-address-check", true),
 			ConfigValueContainer.bool(config, "block-profile-keys-fetching", false),
 			ConfigValueContainer.bool(config, "block-realms-fetching", false),
