@@ -1,6 +1,6 @@
 # 2.0.0
 * Login Protocol
-  * now uses v2 which adds support for multiple keys
+  * Now uses v2 which adds support for multiple keys
   * Clients still support v1
 * [Client]
   * Keys are now rotated and expired
