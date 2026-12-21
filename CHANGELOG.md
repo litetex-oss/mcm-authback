@@ -1,7 +1,7 @@
 # 2.0.1
 * [Client]
   * Fix `has multiple constructors` warning
-  * Prevent reverse dns lookup
+  * Fully prevent reverse DNS lookup
 
 # 2.0.0
 * Login Protocol
