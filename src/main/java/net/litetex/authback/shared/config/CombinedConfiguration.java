@@ -4,8 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 
-import com.google.common.collect.ImmutableList;
-
 
 class CombinedConfiguration implements Configuration
 {
@@ -13,7 +11,7 @@ class CombinedConfiguration implements Configuration
 	
 	CombinedConfiguration(final Configuration... configurations)
 	{
-		this.configurations = ImmutableList.copyOf(configurations);
+		this.configurations = List.of(configurations);
 	}
 	
 	@Override

@@ -14,6 +14,7 @@
     "client.auth.ClientHandshakePacketListenerImplMixin",
     "client.block_address_check.AddressCheckMixin",
     "client.block_address_check.ConnectScreenMixin",
+    "client.block_address_check.ServerConnectionDetailsMixin",
     "client.block_fetching_profile_keys.AccountProfileKeyPairManagerMixin",
     "client.block_realms_fetching.RealmsClientMixin",
     "client.block_realms_fetching.TitleScreenForRealmsMixin",
