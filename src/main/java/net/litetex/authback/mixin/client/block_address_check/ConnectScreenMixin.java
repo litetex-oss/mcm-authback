@@ -12,6 +12,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.litetex.authback.client.AuthBackClient;
 
 
+// NOTE: As of 26.4 some parts of this code were moved to ServerConnectionDetailsMixin
 @Mixin(targets = "net.minecraft.client.gui.screens.ConnectScreen$1")
 public abstract class ConnectScreenMixin
 {
