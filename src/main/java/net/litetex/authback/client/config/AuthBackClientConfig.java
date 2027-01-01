@@ -32,7 +32,9 @@ public record AuthBackClientConfig(
 	ConfigValueContainer<Boolean> compactTitleScreen,
 	// Disables fade in of some screens
 	// Game starts 2s faster which is a lot when you're debugging it often
-	ConfigValueContainer<Boolean> immediatelyShowScreens
+	ConfigValueContainer<Boolean> immediatelyShowScreens,
+	// Primarily designed for (Linux) systems that don't have the required libraries on hand
+	ConfigValueContainer<Boolean> blockNarratorLoad
 )
 {
 	public AuthBackClientConfig(final Configuration config, final List<AuthBackClientConfigCompat> compats)
@@ -71,7 +73,8 @@ public record AuthBackClientConfig(
 					c.setBoolean(path, b);
 					compats.forEach(compat -> compat.onCompatTitleScreenSetIntoConfig(b));
 				}),
-			ConfigValueContainer.bool(config, "immediately-show-screens", false)
+			ConfigValueContainer.bool(config, "immediately-show-screens", false),
+			ConfigValueContainer.bool(config, "block-narrator-load", false)
 		);
 	}
 	
@@ -88,6 +91,7 @@ public record AuthBackClientConfig(
 		this.preventLegacyServerPing().setWithoutSave(true);
 		this.immediatelyShowScreens().setWithoutSave(true);
 		this.compactTitleScreen().set(true);
+		this.blockNarratorLoad().set(true);
 	}
 	
 	public record UserAPIConfig(

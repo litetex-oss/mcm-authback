@@ -252,6 +252,13 @@ public class ConfigScreen extends OptionsSubScreen
 					config.compactTitleScreen(),
 					"Compact title screen",
 					"Repositions or hides redundant elements like friends list, language or narrator."
+				),
+				new BooleanConfigData(
+					config.blockNarratorLoad(),
+					"Block loading narrator",
+					"""
+						No longer loads the narrator on startup.
+						Might be useful on systems that don't have the required native libraries."""
 				)
 			)
 			.map(BooleanConfigData::createButton)
