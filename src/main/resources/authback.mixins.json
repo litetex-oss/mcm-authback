@@ -24,6 +24,7 @@
     "client.lan_server_detect.JoinMultiplayerScreenMixin",
     "client.lan_server_detect.LANServerDetectorFixIPv6PreferredMixin",
     "client.lan_server_detect.ServerSelectionListMixin",
+    "client.narrator.NarratorMixin",
     "client.optimization.ChatListenerMixin",
     "client.options.OnlineOptionsScreenMixin",
     "client.options.OptionsMixin",
