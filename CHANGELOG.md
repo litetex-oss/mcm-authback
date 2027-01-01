@@ -1,4 +1,4 @@
-# 2.0.2
+# 2.1.0
 * [Client]
   * New advanced option to control narrator loading
   _This is primarily designed as an debug option for Linux based systems that don't have the required libraries installed_
